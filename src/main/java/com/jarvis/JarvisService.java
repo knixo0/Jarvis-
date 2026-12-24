@@ -54,6 +54,7 @@ public class JarvisService extends Service implements RecognitionListener {
         }
     }
 
+    // The only words Jarvis listens for, so it guesses less wildly.
     private String grammar() {
         org.json.JSONArray words = new org.json.JSONArray();
         words.put("hey jarvis");
@@ -72,6 +73,16 @@ public class JarvisService extends Service implements RecognitionListener {
                     .replaceAll("[^a-z ]", " ").trim();
             if (!label.isEmpty()) words.put(label);
         }
+        String[] phrases = {
+                "insta gram", "instant gram", "in star gram", "snap chat",
+                "you tube", "whats app", "what's app",
+                "what is the date", "what day is it", "set timer for",
+                "minute", "minutes", "second", "seconds",
+                "play music", "pause music", "next song", "previous song",
+                "mute", "unmute", "full volume", "go home",
+                "wi fi settings", "bluetooth settings",
+                "hello", "how are you", "thank you", "stop listening"};
+        for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
     }
@@ -104,7 +115,12 @@ public class JarvisService extends Service implements RecognitionListener {
     private void run(String command) {
         awakeUntil = 0;
         if (command.startsWith("open ")) {
-            openApp(command.substring(5));
+            openApp(command.substring(5)
+                    .replace("insta gram", "instagram")
+                    .replace("instant gram", "instagram")
+                    .replace("in star gram", "instagram"));
+        } else if (command.contains("timer")) {
+            setTimer(command);
         } else if (command.contains("alarm")) {
             setAlarm(command);
         } else if (command.contains("volume up")) {
@@ -118,6 +134,42 @@ public class JarvisService extends Service implements RecognitionListener {
             int level = getSystemService(BatteryManager.class)
                     .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
             say("Battery is at " + level + " percent");
+        } else if (command.contains("date") || command.contains("what day")) {
+            say(new java.text.SimpleDateFormat("EEEE, d MMMM", Locale.US)
+                    .format(new Date()));
+        } else if (command.equals("play music")) {
+            mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+        } else if (command.equals("pause music")) {
+            mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+        } else if (command.equals("next song")) {
+            mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT);
+        } else if (command.equals("previous song")) {
+            mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        } else if (command.equals("unmute")) {
+            changeVolume(android.media.AudioManager.ADJUST_UNMUTE);
+        } else if (command.equals("mute")) {
+            changeVolume(android.media.AudioManager.ADJUST_MUTE);
+        } else if (command.equals("full volume")) {
+            android.media.AudioManager audio =
+                    getSystemService(android.media.AudioManager.class);
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                    audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC),
+                    android.media.AudioManager.FLAG_SHOW_UI);
+        } else if (command.equals("go home")) {
+            show(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+        } else if (command.equals("wi fi settings")) {
+            show(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
+        } else if (command.equals("bluetooth settings")) {
+            show(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+        } else if (command.equals("hello")) {
+            say("Hello, how can I help?");
+        } else if (command.equals("how are you")) {
+            say("I am doing well, thank you");
+        } else if (command.equals("thank you")) {
+            say("You are welcome");
+        } else if (command.equals("stop listening")) {
+            say("Goodbye");
+            new Handler(Looper.getMainLooper()).postDelayed(this::stopSelf, 1500);
         } else {
             say("I don't know that command yet");
         }
@@ -150,11 +202,51 @@ public class JarvisService extends Service implements RecognitionListener {
         say("I could not find " + name);
     }
 
+    private void mediaKey(int key) {
+        android.media.AudioManager audio =
+                getSystemService(android.media.AudioManager.class);
+        audio.dispatchMediaKeyEvent(new android.view.KeyEvent(
+                android.view.KeyEvent.ACTION_DOWN, key));
+        audio.dispatchMediaKeyEvent(new android.view.KeyEvent(
+                android.view.KeyEvent.ACTION_UP, key));
+    }
+
+    private void show(Intent intent) {
+        try {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            say("I could not open that");
+        }
+    }
+
+    // Understands 1 to 59 minutes or seconds, such as "twenty five minutes".
+    private void setTimer(String command) {
+        String[] names = ("one two three four five six seven eight nine ten eleven "
+                + "twelve thirteen fourteen fifteen sixteen seventeen eighteen "
+                + "nineteen").split(" ");
+        List<String> ones = Arrays.asList(names);
+        List<String> tens = Arrays.asList("twenty", "thirty", "forty", "fifty");
+        int number = 0;
+        for (String word : command.split(" ")) {
+            if (tens.contains(word)) number += 20 + tens.indexOf(word) * 10;
+            else if (ones.contains(word)) number += ones.indexOf(word) + 1;
+        }
+        if (number < 1 || number > 59) {
+            say("Please say a time up to fifty nine");
+            return;
+        }
+        boolean secs = command.contains("second");
+        show(new Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, secs ? number : number * 60)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+        say("Timer set for " + number + (secs ? " seconds" : " minutes"));
+    }
+
     private void setAlarm(String command) {
         List<String> ones = Arrays.asList("zero", "one", "two", "three", "four",
                 "five", "six", "seven", "eight", "nine", "ten", "eleven",
                 "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
-                "seventeen", "eighteen");
+                "seventeen", "eighteen", "nineteen");
         List<String> tens = Arrays.asList("twenty", "thirty", "forty", "fifty");
         List<Integer> numbers = new ArrayList<>();
         String[] words = command.split(" ");
