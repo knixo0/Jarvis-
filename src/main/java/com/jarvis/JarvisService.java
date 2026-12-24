@@ -54,7 +54,6 @@ public class JarvisService extends Service implements RecognitionListener {
         }
     }
 
-    // The only words Jarvis listens for, so it guesses less wildly.
     private String grammar() {
         org.json.JSONArray words = new org.json.JSONArray();
         words.put("hey jarvis");
@@ -81,7 +80,9 @@ public class JarvisService extends Service implements RecognitionListener {
                 "play music", "pause music", "next song", "previous song",
                 "mute", "unmute", "full volume", "go home",
                 "wi fi settings", "bluetooth settings",
-                "hello", "how are you", "thank you", "stop listening"};
+                "hello", "how are you", "thank you", "stop listening",
+                "tell me a joke", "flip a coin", "roll a dice",
+                "good morning", "good night", "motivate me"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -161,6 +162,26 @@ public class JarvisService extends Service implements RecognitionListener {
             show(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
         } else if (command.equals("bluetooth settings")) {
             show(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+        } else if (command.equals("tell me a joke")) {
+            say(pick("Why did the phone wear glasses? It lost its contacts.",
+                    "Why was the computer cold? It left its Windows open.",
+                    "I would tell you a U D P joke, but you might not get it."));
+        } else if (command.equals("flip a coin")) {
+            say(pick("Heads", "Tails"));
+        } else if (command.equals("roll a dice")) {
+            say("You got " + (new Random().nextInt(6) + 1));
+        } else if (command.equals("good morning")) {
+            int level = getSystemService(BatteryManager.class)
+                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            say("Good morning. It is " + new java.text.SimpleDateFormat(
+                    "h:mm a, EEEE, d MMMM", Locale.US).format(new Date())
+                    + ". Battery is at " + level + " percent.");
+        } else if (command.equals("good night")) {
+            say("Good night. Sleep well.");
+        } else if (command.equals("motivate me")) {
+            say(pick("Every expert was once a beginner. Keep going.",
+                    "You built your own assistant. You can do hard things.",
+                    "Small steps every day add up to big results."));
         } else if (command.equals("hello")) {
             say("Hello, how can I help?");
         } else if (command.equals("how are you")) {
@@ -202,6 +223,10 @@ public class JarvisService extends Service implements RecognitionListener {
         say("I could not find " + name);
     }
 
+    private String pick(String... options) {
+        return options[new Random().nextInt(options.length)];
+    }
+
     private void mediaKey(int key) {
         android.media.AudioManager audio =
                 getSystemService(android.media.AudioManager.class);
@@ -219,7 +244,6 @@ public class JarvisService extends Service implements RecognitionListener {
         }
     }
 
-    // Understands 1 to 59 minutes or seconds, such as "twenty five minutes".
     private void setTimer(String command) {
         String[] names = ("one two three four five six seven eight nine ten eleven "
                 + "twelve thirteen fourteen fifteen sixteen seventeen eighteen "
