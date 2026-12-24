@@ -314,20 +314,27 @@ public class JarvisService extends Service implements RecognitionListener {
             JSONObject body = new JSONObject().put("contents",
                     new org.json.JSONArray().put(new JSONObject().put("parts",
                             new org.json.JSONArray().put(part))));
-            java.net.HttpURLConnection web = (java.net.HttpURLConnection)
-                    new java.net.URL("https://generativelanguage.googleapis.com/"
-                            + "v1beta/models/gemini-3.8-flash:generateContent")
-                            .openConnection();
-            web.setConnectTimeout(15000);
-            web.setReadTimeout(30000);
-            web.setDoOutput(true);
-            web.setRequestProperty("x-goog-api-key", key);
-            web.setRequestProperty("Content-Type", "application/json");
-            try (java.io.OutputStream out = web.getOutputStream()) {
-                out.write(body.toString().getBytes("UTF-8"));
+            // If the main model is busy, try the lighter one.
+            String[] models = {"gemini-3.8-flash", "gemini-3.5-flash-lite"};
+            java.net.HttpURLConnection web = null;
+            int code = 0;
+            for (String name : models) {
+                web = (java.net.HttpURLConnection) new java.net.URL(
+                        "https://generativelanguage.googleapis.com/v1beta/models/"
+                        + name + ":generateContent").openConnection();
+                web.setConnectTimeout(15000);
+                web.setReadTimeout(30000);
+                web.setDoOutput(true);
+                web.setRequestProperty("x-goog-api-key", key);
+                web.setRequestProperty("Content-Type", "application/json");
+                try (java.io.OutputStream out = web.getOutputStream()) {
+                    out.write(body.toString().getBytes("UTF-8"));
+                }
+                code = web.getResponseCode();
+                if (code != 500 && code != 503) break;
             }
-            int code = web.getResponseCode();
             if (code == 429) return "I have reached the free limit. Try again later.";
+            if (code == 503) return "The A I service is busy. Please try again.";
             if (code != 200) return "The A I service gave error " + code;
             String reply;
             try (java.io.InputStream in = web.getInputStream();
