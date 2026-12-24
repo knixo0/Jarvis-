@@ -642,7 +642,28 @@ public class JarvisService extends Service implements RecognitionListener {
         speak(text, 0.95f, 0.85f);
     }
 
+    // Turns listening back on once Jarvis has finished talking.
+    private final Runnable listenAgain = new Runnable() {
+        @Override
+        public void run() {
+            if (stopped || speech == null) return;
+            if (tts.isSpeaking()) {
+                handler.postDelayed(this, 100);
+                return;
+            }
+            speech.reset();
+            speech.setPause(false);
+            if (awakeUntil > 0) awakeUntil = SystemClock.elapsedRealtime() + 8000;
+        }
+    };
+
     private void speak(String text, float pitch, float rate) {
+        // Do not listen while talking, or Jarvis hears its own voice.
+        if (speech != null) {
+            speech.setPause(true);
+            handler.removeCallbacks(listenAgain);
+            handler.postDelayed(listenAgain, 500);
+        }
         tts.setPitch(pitch);
         tts.setSpeechRate(rate);
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
