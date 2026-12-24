@@ -1,4 +1,3 @@
-
 package com.jarvis;
 
 import android.app.*;
@@ -46,7 +45,8 @@ public class JarvisService extends Service implements RecognitionListener {
     private void start(Model model) {
         if (stopped) return;
         try {
-            speech = new SpeechService(new Recognizer(model, 16000.0f), 16000.0f);
+            speech = new SpeechService(
+                    new Recognizer(model, 16000.0f, grammar()), 16000.0f);
             speech.startListening(this);
             say("Jarvis is ready");
         } catch (Exception e) {
@@ -54,11 +54,34 @@ public class JarvisService extends Service implements RecognitionListener {
         }
     }
 
+    // The only words Jarvis listens for, so it guesses less wildly.
+    private String grammar() {
+        org.json.JSONArray words = new org.json.JSONArray();
+        words.put("hey jarvis");
+        words.put("jarvis");
+        String basic = "hey open set an alarm for at a p m am pm morning evening night "
+                + "zero one two three four five six seven eight nine ten eleven twelve "
+                + "thirteen fourteen fifteen sixteen seventeen eighteen nineteen "
+                + "twenty thirty forty fifty";
+        for (String w : basic.split(" ")) words.put(w);
+        PackageManager pm = getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo app : pm.queryIntentActivities(main, 0)) {
+            String label = app.loadLabel(pm).toString().toLowerCase(Locale.ROOT)
+                    .replaceAll("[^a-z ]", " ").trim();
+            if (!label.isEmpty()) words.put(label);
+        }
+        words.put("[unk]");
+        return words.toString();
+    }
+
     @Override
     public void onResult(String json) {
         String text;
         try {
-            text = new JSONObject(json).optString("text");
+            text = new JSONObject(json).optString("text").replace("[unk]", " ")
+                    .replaceAll(" +", " ").trim();
         } catch (Exception e) {
             return;
         }
@@ -114,7 +137,7 @@ public class JarvisService extends Service implements RecognitionListener {
         List<String> ones = Arrays.asList("zero", "one", "two", "three", "four",
                 "five", "six", "seven", "eight", "nine", "ten", "eleven",
                 "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
-                "seventeen", "eighteen", "nineteen");
+                "seventeen", "eighteen");
         List<String> tens = Arrays.asList("twenty", "thirty", "forty", "fifty");
         List<Integer> numbers = new ArrayList<>();
         String[] words = command.split(" ");
