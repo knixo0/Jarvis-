@@ -392,6 +392,14 @@ public class JarvisService extends Service implements RecognitionListener {
                 .setPackage("com.spotify.music")
                 .putExtra(android.app.SearchManager.QUERY, wanted);
         launch(play, "Playing " + wanted + " on Spotify");
+        // Spotify may only open the search, so press play after it loads.
+        handler.postDelayed(() -> {
+            android.media.AudioManager audio =
+                    getSystemService(android.media.AudioManager.class);
+            if (!stopped && !audio.isMusicActive()) {
+                mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+            }
+        }, 7000);
     }
 
     private void searchYouTube(String wanted) {
