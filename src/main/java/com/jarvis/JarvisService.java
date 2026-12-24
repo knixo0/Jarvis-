@@ -50,13 +50,21 @@ public class JarvisService extends Service implements RecognitionListener {
         this.model = model;
         try {
             speech = new SpeechService(
-                    new Recognizer(model, 16000.0f, grammar()), 16000.0f);
+                    new Recognizer(model, 16000.0f, words()), 16000.0f);
             speech.startListening(this);
             happy(pick("Jarvis is ready!", "Hey! I am ready to help.",
                     "Online and ready. Let us do this!"));
         } catch (Exception e) {
             say("Microphone failed");
         }
+    }
+
+    private String savedWords;
+
+    // Builds the word list once, so listening restarts quickly.
+    private String words() {
+        if (savedWords == null) savedWords = grammar();
+        return savedWords;
     }
 
     // The only words Jarvis listens for, so it guesses less wildly.
@@ -417,8 +425,8 @@ public class JarvisService extends Service implements RecognitionListener {
             JSONObject body = new JSONObject().put("contents",
                     new org.json.JSONArray().put(new JSONObject().put("parts",
                             new org.json.JSONArray().put(part))));
-            // If the main model is busy, try the lighter one.
-            String[] models = {"gemini-3.8-flash", "gemini-3.5-flash-lite"};
+            // The lighter model answers faster. If it is busy, try the other.
+            String[] models = {"gemini-3.5-flash-lite", "gemini-3.8-flash"};
             java.net.HttpURLConnection web = null;
             int code = 0;
             for (String name : models) {
@@ -471,16 +479,16 @@ public class JarvisService extends Service implements RecognitionListener {
             @Override
             public void run() {
                 if (stopped) return;
-                if (tts.isSpeaking()) handler.postDelayed(this, 300);
+                if (tts.isSpeaking()) handler.postDelayed(this, 100);
                 else next.run();
             }
-        }, 800);
+        }, 350);
     }
 
     private void resume() {
         try {
             speech = new SpeechService(
-                    new Recognizer(model, 16000.0f, grammar()), 16000.0f);
+                    new Recognizer(model, 16000.0f, words()), 16000.0f);
             speech.startListening(this);
         } catch (Exception e) {
             say("Microphone failed");
