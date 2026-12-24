@@ -18,6 +18,9 @@ public class JarvisService extends Service implements RecognitionListener {
     private PowerManager.WakeLock lock;
     private long awakeUntil = 0;
     private boolean stopped = false;
+    private Model model;
+    private android.speech.SpeechRecognizer asker;
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     public void onCreate() {
@@ -44,6 +47,7 @@ public class JarvisService extends Service implements RecognitionListener {
 
     private void start(Model model) {
         if (stopped) return;
+        this.model = model;
         try {
             speech = new SpeechService(
                     new Recognizer(model, 16000.0f, grammar()), 16000.0f);
@@ -86,7 +90,8 @@ public class JarvisService extends Service implements RecognitionListener {
                 "tell me a joke", "flip a coin", "roll a dice",
                 "good morning", "good night", "motivate me",
                 "i am happy", "i am sad", "i am tired", "i am bored",
-                "you are awesome", "you are stupid", "well done", "i did it"};
+                "you are awesome", "you are stupid", "well done", "i did it",
+                "question", "i have a question"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -119,7 +124,9 @@ public class JarvisService extends Service implements RecognitionListener {
 
     private void run(String command) {
         awakeUntil = 0;
-        if (command.startsWith("open ")) {
+        if (command.equals("question") || command.equals("i have a question")) {
+            askQuestion();
+        } else if (command.startsWith("open ")) {
             openApp(command.substring(5)
                     .replace("insta gram", "instagram")
                     .replace("instant gram", "instagram")
@@ -213,10 +220,158 @@ public class JarvisService extends Service implements RecognitionListener {
             happy(pick("You are welcome!", "Happy to help!", "Any time!"));
         } else if (command.equals("stop listening")) {
             calm("Okay, goodbye. See you soon!");
-            new Handler(Looper.getMainLooper()).postDelayed(this::stopSelf, 1500);
+            handler.postDelayed(this::stopSelf, 1500);
         } else {
             sad(pick("Sorry, I don't know that one yet.",
                     "Oh, I have not learned that yet."));
+        }
+    }
+
+    private String apiKey() {
+        return getSharedPreferences("jarvis", MODE_PRIVATE).getString("key", "");
+    }
+
+    private void askQuestion() {
+        if (apiKey().isEmpty()) {
+            sad("Please save your A P I key in the app first");
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            sad("This tablet has no speech recognition service");
+            return;
+        }
+        // Free the microphone so the tablet's own recognizer can use it.
+        handler.post(() -> {
+            if (stopped || speech == null) return;
+            speech.stop();
+            speech.shutdown();
+            speech = null;
+            happy("What is your question?");
+            afterSpeaking(this::listenForQuestion);
+        });
+    }
+
+    private void listenForQuestion() {
+        asker = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        asker.setRecognitionListener(new android.speech.RecognitionListener() {
+            @Override
+            public void onResults(Bundle results) {
+                ArrayList<String> heard = results.getStringArrayList(
+                        android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                closeAsker();
+                if (heard == null || heard.isEmpty()) {
+                    reply("Sorry, I did not catch that");
+                } else {
+                    answer(heard.get(0));
+                }
+            }
+
+            @Override
+            public void onError(int error) {
+                closeAsker();
+                reply("Sorry, I could not hear your question. Error " + error);
+            }
+
+            @Override public void onReadyForSpeech(Bundle b) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float v) {}
+            @Override public void onBufferReceived(byte[] b) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onPartialResults(Bundle b) {}
+            @Override public void onEvent(int type, Bundle b) {}
+        });
+        asker.startListening(new Intent(
+                android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en-IN"));
+    }
+
+    private void closeAsker() {
+        if (asker != null) {
+            asker.destroy();
+            asker = null;
+        }
+    }
+
+    private void answer(String question) {
+        android.widget.Toast.makeText(this, "Question: " + question,
+                android.widget.Toast.LENGTH_LONG).show();
+        String key = apiKey();
+        new Thread(() -> {
+            String result = askGemini(key, question);
+            handler.post(() -> {
+                if (!stopped) reply(result);
+            });
+        }).start();
+    }
+
+    private String askGemini(String key, String question) {
+        try {
+            JSONObject part = new JSONObject().put("text",
+                    "Answer in at most three short spoken sentences, "
+                    + "without symbols or lists. Question: " + question);
+            JSONObject body = new JSONObject().put("contents",
+                    new org.json.JSONArray().put(new JSONObject().put("parts",
+                            new org.json.JSONArray().put(part))));
+            java.net.HttpURLConnection web = (java.net.HttpURLConnection)
+                    new java.net.URL("https://generativelanguage.googleapis.com/"
+                            + "v1beta/models/gemini-3.8-flash:generateContent")
+                            .openConnection();
+            web.setConnectTimeout(15000);
+            web.setReadTimeout(30000);
+            web.setDoOutput(true);
+            web.setRequestProperty("x-goog-api-key", key);
+            web.setRequestProperty("Content-Type", "application/json");
+            try (java.io.OutputStream out = web.getOutputStream()) {
+                out.write(body.toString().getBytes("UTF-8"));
+            }
+            int code = web.getResponseCode();
+            if (code == 429) return "I have reached the free limit. Try again later.";
+            if (code != 200) return "The A I service gave error " + code;
+            String reply;
+            try (java.io.InputStream in = web.getInputStream();
+                    Scanner scanner = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+                reply = scanner.next();
+            }
+            org.json.JSONArray parts = new JSONObject(reply)
+                    .getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts");
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) {
+                text.append(parts.getJSONObject(i).optString("text"));
+            }
+            return text.toString().replace("*", "");
+        } catch (Exception e) {
+            return "I could not get an answer. Please check the internet.";
+        }
+    }
+
+    // Speaks, then goes back to waiting for "Hey Jarvis".
+    private void reply(String text) {
+        say(text);
+        afterSpeaking(this::resume);
+    }
+
+    // Waits until Jarvis stops talking, so it does not hear itself.
+    private void afterSpeaking(Runnable next) {
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (stopped) return;
+                if (tts.isSpeaking()) handler.postDelayed(this, 300);
+                else next.run();
+            }
+        }, 800);
+    }
+
+    private void resume() {
+        try {
+            speech = new SpeechService(
+                    new Recognizer(model, 16000.0f, grammar()), 16000.0f);
+            speech.startListening(this);
+        } catch (Exception e) {
+            say("Microphone failed");
         }
     }
 
@@ -389,6 +544,7 @@ public class JarvisService extends Service implements RecognitionListener {
     @Override
     public void onDestroy() {
         stopped = true;
+        closeAsker();
         if (speech != null) {
             speech.stop();
             speech.shutdown();
