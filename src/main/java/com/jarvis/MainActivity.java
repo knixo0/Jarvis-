@@ -57,6 +57,25 @@ public class MainActivity extends Activity {
         });
         page.addView(stop, wide());
 
+        EditText key = new EditText(this);
+        key.setHint("Paste your Gemini API key");
+        key.setTextColor(Color.WHITE);
+        key.setHintTextColor(Color.LTGRAY);
+        key.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        page.addView(key, wide());
+
+        Button save = button("SAVE KEY", CARD, Color.WHITE);
+        save.setOnClickListener(v -> {
+            String value = key.getText().toString().trim();
+            if (value.isEmpty()) return;
+            getSharedPreferences("jarvis", MODE_PRIVATE).edit()
+                    .putString("key", value).apply();
+            key.setText("");
+            Toast.makeText(this, "Key saved", Toast.LENGTH_SHORT).show();
+        });
+        page.addView(save, wide());
+
         TextView help = text("TRY SAYING\n\n"
                 + "Open YouTube\n"
                 + "What is the time\n"
@@ -64,6 +83,7 @@ public class MainActivity extends Activity {
                 + "Volume up\n"
                 + "Set timer for five minutes\n"
                 + "Play music\n"
+                + "Question\n"
                 + "Stop listening", 16, Color.WHITE);
         help.setBackground(rounded(CARD));
         help.setPadding(dp(20), dp(20), dp(20), dp(20));
