@@ -54,7 +54,6 @@ public class JarvisService extends Service implements RecognitionListener {
         }
     }
 
-    // The only words Jarvis listens for, so it guesses less wildly.
     private String grammar() {
         org.json.JSONArray words = new org.json.JSONArray();
         words.put("hey jarvis");
@@ -62,7 +61,8 @@ public class JarvisService extends Service implements RecognitionListener {
         String basic = "hey open set an alarm for at a p m am pm morning evening night "
                 + "zero one two three four five six seven eight nine ten eleven twelve "
                 + "thirteen fourteen fifteen sixteen seventeen eighteen nineteen "
-                + "twenty thirty forty fifty";
+                + "twenty thirty forty fifty "
+                + "volume up down what is the time battery";
         for (String w : basic.split(" ")) words.put(w);
         PackageManager pm = getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN)
@@ -107,9 +107,26 @@ public class JarvisService extends Service implements RecognitionListener {
             openApp(command.substring(5));
         } else if (command.contains("alarm")) {
             setAlarm(command);
+        } else if (command.contains("volume up")) {
+            changeVolume(android.media.AudioManager.ADJUST_RAISE);
+        } else if (command.contains("volume down")) {
+            changeVolume(android.media.AudioManager.ADJUST_LOWER);
+        } else if (command.endsWith("time")) {
+            say("It is " + new java.text.SimpleDateFormat("h:mm a", Locale.US)
+                    .format(new Date()));
+        } else if (command.contains("battery")) {
+            int level = getSystemService(BatteryManager.class)
+                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            say("Battery is at " + level + " percent");
         } else {
             say("I don't know that command yet");
         }
+    }
+
+    private void changeVolume(int direction) {
+        getSystemService(android.media.AudioManager.class).adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC, direction,
+                android.media.AudioManager.FLAG_SHOW_UI);
     }
 
     private void openApp(String name) {
