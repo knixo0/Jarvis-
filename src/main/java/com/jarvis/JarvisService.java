@@ -48,12 +48,14 @@ public class JarvisService extends Service implements RecognitionListener {
             speech = new SpeechService(
                     new Recognizer(model, 16000.0f, grammar()), 16000.0f);
             speech.startListening(this);
-            say("Jarvis is ready");
+            happy(pick("Jarvis is ready!", "Hey! I am ready to help.",
+                    "Online and ready. Let us do this!"));
         } catch (Exception e) {
             say("Microphone failed");
         }
     }
 
+    // The only words Jarvis listens for, so it guesses less wildly.
     private String grammar() {
         org.json.JSONArray words = new org.json.JSONArray();
         words.put("hey jarvis");
@@ -82,7 +84,9 @@ public class JarvisService extends Service implements RecognitionListener {
                 "wi fi settings", "bluetooth settings",
                 "hello", "how are you", "thank you", "stop listening",
                 "tell me a joke", "flip a coin", "roll a dice",
-                "good morning", "good night", "motivate me"};
+                "good morning", "good night", "motivate me",
+                "i am happy", "i am sad", "i am tired", "i am bored",
+                "you are awesome", "you are stupid", "well done", "i did it"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -104,7 +108,7 @@ public class JarvisService extends Service implements RecognitionListener {
             String rest = text.substring(i + 6).trim();
             if (rest.isEmpty()) {
                 awakeUntil = SystemClock.elapsedRealtime() + 8000;
-                say("Yes?");
+                happy(pick("Yes?", "I am listening!", "Tell me!", "Yes, what can I do?"));
             } else {
                 run(rest);
             }
@@ -163,7 +167,7 @@ public class JarvisService extends Service implements RecognitionListener {
         } else if (command.equals("bluetooth settings")) {
             show(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
         } else if (command.equals("tell me a joke")) {
-            say(pick("Why did the phone wear glasses? It lost its contacts.",
+            happy(pick("Why did the phone wear glasses? It lost its contacts.",
                     "Why was the computer cold? It left its Windows open.",
                     "I would tell you a U D P joke, but you might not get it."));
         } else if (command.equals("flip a coin")) {
@@ -177,22 +181,42 @@ public class JarvisService extends Service implements RecognitionListener {
                     "h:mm a, EEEE, d MMMM", Locale.US).format(new Date())
                     + ". Battery is at " + level + " percent.");
         } else if (command.equals("good night")) {
-            say("Good night. Sleep well.");
+            calm("Good night. Sleep well, and sweet dreams.");
         } else if (command.equals("motivate me")) {
-            say(pick("Every expert was once a beginner. Keep going.",
+            happy(pick("Every expert was once a beginner. Keep going.",
                     "You built your own assistant. You can do hard things.",
                     "Small steps every day add up to big results."));
+        } else if (command.equals("i am happy")) {
+            excited(pick("Yay! That makes my day!", "Wonderful! Tell someone the good news too!"));
+        } else if (command.equals("i did it")) {
+            excited(pick("Woohoo! I knew you could!", "Amazing! You should be proud!"));
+        } else if (command.equals("i am sad")) {
+            calm("Oh, I am sorry you feel that way. "
+                    + "It may help to talk to someone you trust.");
+        } else if (command.equals("i am tired")) {
+            calm("You have been working hard. Take a little rest.");
+        } else if (command.equals("i am bored")) {
+            happy(pick("Let us fix that! Ask me for a joke.",
+                    "How about a short walk, or some music?"));
+        } else if (command.equals("you are awesome") || command.equals("well done")) {
+            excited(pick("Aww, thank you! You made me blush, if I could.",
+                    "Yay! I love hearing that!"));
+        } else if (command.equals("you are stupid")) {
+            sad(pick("Ouch. That hurts my circuits. I am still learning.",
+                    "Oh. I will try to do better."));
         } else if (command.equals("hello")) {
-            say("Hello, how can I help?");
+            happy(pick("Hello! How can I help?", "Hi there! Nice to hear you."));
         } else if (command.equals("how are you")) {
-            say("I am doing well, thank you");
+            happy(pick("I am feeling great, thanks for asking!",
+                    "Doing well! Hope you are too."));
         } else if (command.equals("thank you")) {
-            say("You are welcome");
+            happy(pick("You are welcome!", "Happy to help!", "Any time!"));
         } else if (command.equals("stop listening")) {
-            say("Goodbye");
+            calm("Okay, goodbye. See you soon!");
             new Handler(Looper.getMainLooper()).postDelayed(this::stopSelf, 1500);
         } else {
-            say("I don't know that command yet");
+            sad(pick("Sorry, I don't know that one yet.",
+                    "Oh, I have not learned that yet."));
         }
     }
 
@@ -214,13 +238,14 @@ public class JarvisService extends Service implements RecognitionListener {
                 Intent launch = pm.getLaunchIntentForPackage(
                         app.activityInfo.packageName);
                 if (launch != null) {
-                    say("Opening " + name);
+                    happy(pick("Sure! Opening ", "You got it! Opening ",
+                            "Right away! Opening ") + name);
                     startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     return;
                 }
             }
         }
-        say("I could not find " + name);
+        sad("Sorry, I could not find " + name);
     }
 
     private String pick(String... options) {
@@ -244,6 +269,7 @@ public class JarvisService extends Service implements RecognitionListener {
         }
     }
 
+    // Understands 1 to 59 minutes or seconds, such as "twenty five minutes".
     private void setTimer(String command) {
         String[] names = ("one two three four five six seven eight nine ten eleven "
                 + "twelve thirteen fourteen fifteen sixteen seventeen eighteen "
@@ -321,6 +347,29 @@ public class JarvisService extends Service implements RecognitionListener {
     }
 
     private void say(String text) {
+        speak(text, 1.0f, 1.0f);
+    }
+
+    private void excited(String text) {
+        speak(text, 1.4f, 1.15f);
+    }
+
+    // Higher pitch and faster sounds cheerful, lower and slower sounds gentle.
+    private void happy(String text) {
+        speak(text, 1.2f, 1.05f);
+    }
+
+    private void sad(String text) {
+        speak(text, 0.85f, 0.9f);
+    }
+
+    private void calm(String text) {
+        speak(text, 0.95f, 0.85f);
+    }
+
+    private void speak(String text, float pitch, float rate) {
+        tts.setPitch(pitch);
+        tts.setSpeechRate(rate);
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
     }
 
