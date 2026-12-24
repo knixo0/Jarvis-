@@ -12,6 +12,17 @@ android {
         versionCode 2
         versionName '2.0'
     }
+    // Same key on every build, so a new APK installs over the old one.
+    signingConfigs {
+        debug {
+            if (file('debug.keystore').exists()) {
+                storeFile file('debug.keystore')
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
 }
 
 dependencies {
