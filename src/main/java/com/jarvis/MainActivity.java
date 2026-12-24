@@ -4,27 +4,79 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.widget.*;
 
 public class MainActivity extends Activity {
+    private static final int NAVY = Color.parseColor("#0B1630");
+    private static final int CARD = Color.parseColor("#14244A");
+    private static final int CYAN = Color.parseColor("#22D3EE");
+
+    private TextView status;
+
     @Override
     protected void onCreate(Bundle b) {
+        setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(b);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        Button start = new Button(this);
-        start.setText("Start Jarvis");
+        getWindow().setStatusBarColor(NAVY);
+        getWindow().setNavigationBarColor(NAVY);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setGravity(Gravity.CENTER_HORIZONTAL);
+        page.setPadding(dp(24), dp(40), dp(24), dp(24));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher);
+        page.addView(logo, new LinearLayout.LayoutParams(dp(160), dp(160)));
+
+        TextView title = text("JARVIS", 36, CYAN);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setLetterSpacing(0.3f);
+        title.setPadding(0, dp(16), 0, 0);
+        page.addView(title);
+
+        status = text("Tap Start, then say \"Hey Jarvis\"", 16, Color.LTGRAY);
+        status.setPadding(0, dp(8), 0, dp(24));
+        page.addView(status);
+
+        Button start = button("START JARVIS", CYAN, NAVY);
         start.setOnClickListener(v -> start());
-        Button stop = new Button(this);
-        stop.setText("Stop Jarvis");
-        stop.setOnClickListener(v ->
-                stopService(new Intent(this, JarvisService.class)));
-        layout.addView(start);
-        layout.addView(stop);
-        setContentView(layout);
+        page.addView(start, wide());
+
+        Button stop = button("STOP JARVIS", CARD, Color.WHITE);
+        stop.setOnClickListener(v -> {
+            stopService(new Intent(this, JarvisService.class));
+            status.setText("Jarvis is off");
+        });
+        page.addView(stop, wide());
+
+        TextView help = text("TRY SAYING\n\n"
+                + "Open YouTube\n"
+                + "What is the time\n"
+                + "Battery\n"
+                + "Volume up\n"
+                + "Set timer for five minutes\n"
+                + "Play music\n"
+                + "Stop listening", 16, Color.WHITE);
+        help.setBackground(rounded(CARD));
+        help.setPadding(dp(20), dp(20), dp(20), dp(20));
+        page.addView(help, wide());
+
+        page.addView(text("All the credit goes to Raushan", 16, CYAN), wide());
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(NAVY);
+        scroll.setFillViewport(true);
+        scroll.addView(page);
+        setContentView(scroll);
+
         requestPermissions(new String[]{
                 Manifest.permission.RECORD_AUDIO,
                 "android.permission.POST_NOTIFICATIONS"}, 1);
@@ -40,6 +92,45 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
         } else {
             startForegroundService(new Intent(this, JarvisService.class));
+            status.setText("Starting... wait for \"Jarvis is ready\"");
         }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView text(String value, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER);
+        return view;
+    }
+
+    private GradientDrawable rounded(int color) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(28));
+        return shape;
+    }
+
+    private Button button(String label, int back, int front) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(18);
+        button.setTextColor(front);
+        button.setBackground(rounded(back));
+        button.setPadding(0, dp(16), 0, dp(16));
+        return button;
+    }
+
+    private LinearLayout.LayoutParams wide() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, 0, 0, dp(16));
+        return params;
     }
 }
