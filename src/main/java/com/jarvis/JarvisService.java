@@ -343,6 +343,8 @@ public class JarvisService extends Service implements RecognitionListener {
             }
             return text.toString().replace("*", "");
         } catch (Exception e) {
+            handler.post(() -> android.widget.Toast.makeText(this, "Error: " + e,
+                    android.widget.Toast.LENGTH_LONG).show());
             return "I could not get an answer. Please check the internet.";
         }
     }
