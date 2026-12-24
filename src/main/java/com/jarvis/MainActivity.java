@@ -14,9 +14,9 @@ import android.view.Gravity;
 import android.widget.*;
 
 public class MainActivity extends Activity {
-    private static final int NAVY = Color.parseColor("#0B1630");
-    private static final int CARD = Color.parseColor("#14244A");
-    private static final int CYAN = Color.parseColor("#22D3EE");
+    private static final int NAVY = Color.parseColor("#050B18");
+    private static final int CARD = Color.parseColor("#0C1B33");
+    private static final int CYAN = Color.parseColor("#29B6FF");
 
     private TextView status;
 
@@ -32,9 +32,8 @@ public class MainActivity extends Activity {
         page.setGravity(Gravity.CENTER_HORIZONTAL);
         page.setPadding(dp(24), dp(40), dp(24), dp(24));
 
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher);
-        page.addView(logo, new LinearLayout.LayoutParams(dp(160), dp(160)));
+        page.addView(new HudView(this), new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(300)));
 
         TextView title = text("JARVIS", 36, CYAN);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -54,6 +53,7 @@ public class MainActivity extends Activity {
         stop.setOnClickListener(v -> {
             stopService(new Intent(this, JarvisService.class));
             status.setText("Jarvis is off");
+            status.removeCallbacks(showState);
         });
         page.addView(stop, wide());
 
@@ -112,6 +112,29 @@ public class MainActivity extends Activity {
                 "android.permission.POST_NOTIFICATIONS"}, 1);
     }
 
+    // Keeps the line under the title in step with the rings.
+    private final Runnable showState = new Runnable() {
+        @Override
+        public void run() {
+            String[] names = {"Jarvis is off", "Starting...", "Say \"Hey Jarvis\"",
+                    "Listening...", "Thinking...", "Speaking..."};
+            status.setText(names[JarvisService.mode()]);
+            status.postDelayed(this, 250);
+        }
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (JarvisService.mode() != JarvisService.OFF) status.post(showState);
+    }
+
+    @Override
+    protected void onPause() {
+        status.removeCallbacks(showState);
+        super.onPause();
+    }
+
     private void start() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -123,6 +146,8 @@ public class MainActivity extends Activity {
         } else {
             startForegroundService(new Intent(this, JarvisService.class));
             status.setText("Starting... wait for \"Jarvis is ready\"");
+            status.removeCallbacks(showState);
+            status.postDelayed(showState, 1000);
         }
     }
 
@@ -143,6 +168,7 @@ public class MainActivity extends Activity {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
         shape.setCornerRadius(dp(28));
+        shape.setStroke(dp(1), CYAN);
         return shape;
     }
 

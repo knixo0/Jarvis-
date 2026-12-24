@@ -13,6 +13,22 @@ import org.vosk.Recognizer;
 import org.vosk.android.*;
 
 public class JarvisService extends Service implements RecognitionListener {
+    static final int OFF = 0, STARTING = 1, READY = 2, LISTENING = 3,
+            THINKING = 4, SPEAKING = 5;
+    static long heardAt = -1000;
+    private static JarvisService live;
+    private boolean thinking = false;
+
+    // What the animated rings in the app should show right now.
+    static int mode() {
+        JarvisService s = live;
+        if (s == null) return OFF;
+        if (s.tts != null && s.tts.isSpeaking()) return SPEAKING;
+        if (s.thinking) return THINKING;
+        if (s.asker != null || SystemClock.elapsedRealtime() < s.awakeUntil) return LISTENING;
+        return s.model == null ? STARTING : READY;
+    }
+
     private SpeechService speech;
     private TextToSpeech tts;
     private PowerManager.WakeLock lock;
@@ -26,6 +42,7 @@ public class JarvisService extends Service implements RecognitionListener {
     @Override
     public void onCreate() {
         super.onCreate();
+        live = this;
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(
                 "jarvis", "Jarvis", NotificationManager.IMPORTANCE_LOW));
@@ -304,7 +321,9 @@ public class JarvisService extends Service implements RecognitionListener {
 
             @Override public void onReadyForSpeech(Bundle b) {}
             @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float v) {}
+            @Override public void onRmsChanged(float v) {
+                if (v > 4) heardAt = SystemClock.elapsedRealtime();
+            }
             @Override public void onBufferReceived(byte[] b) {}
             @Override public void onEndOfSpeech() {}
             @Override public void onPartialResults(Bundle b) {}
@@ -414,9 +433,11 @@ public class JarvisService extends Service implements RecognitionListener {
         android.widget.Toast.makeText(this, "Question: " + question,
                 android.widget.Toast.LENGTH_LONG).show();
         String key = apiKey();
+        thinking = true;
         new Thread(() -> {
             String result = askGemini(key, question);
             handler.post(() -> {
+                thinking = false;
                 if (!stopped) reply(result);
             });
         }).start();
@@ -679,9 +700,11 @@ public class JarvisService extends Service implements RecognitionListener {
         String key = apiKey();
         String question = history.isEmpty() ? said
                 : "Earlier conversation: " + history + " Now: " + said;
+        thinking = true;
         new Thread(() -> {
             String result = askGemini(key, question);
             handler.post(() -> {
+                thinking = false;
                 if (stopped) return;
                 history += " User: " + said + " Jarvis: " + result;
                 if (history.length() > 2000) {
@@ -867,7 +890,13 @@ public class JarvisService extends Service implements RecognitionListener {
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
     }
 
-    @Override public void onPartialResult(String s) {}
+    @Override public void onPartialResult(String s) {
+        try {
+            if (!new JSONObject(s).optString("partial").isEmpty()) {
+                heardAt = SystemClock.elapsedRealtime();
+            }
+        } catch (Exception ignored) {}
+    }
     @Override public void onFinalResult(String s) {}
     @Override public void onError(Exception e) { say("Listening stopped"); }
     @Override public void onTimeout() {}
@@ -883,6 +912,7 @@ public class JarvisService extends Service implements RecognitionListener {
     @Override
     public void onDestroy() {
         stopped = true;
+        live = null;
         closeAsker();
         if (speech != null) {
             speech.stop();
