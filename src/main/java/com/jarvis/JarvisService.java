@@ -17,6 +17,7 @@ public class JarvisService extends Service implements RecognitionListener {
     private TextToSpeech tts;
     private PowerManager.WakeLock lock;
     private long awakeUntil = 0;
+    private String history = "";
     private boolean stopped = false;
     private Model model;
     private android.speech.SpeechRecognizer asker;
@@ -101,7 +102,10 @@ public class JarvisService extends Service implements RecognitionListener {
                 "you are awesome", "you are stupid", "well done", "i did it",
                 "question", "i have a question",
                 "play a song", "search you tube", "search youtube",
-                "send a message", "send message"};
+                "send a message", "send message",
+                "remind me", "set a reminder", "take a note", "read my notes",
+                "delete my notes", "calculate", "weather", "what is the weather",
+                "change city", "let us chat", "start chat"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -134,6 +138,7 @@ public class JarvisService extends Service implements RecognitionListener {
 
     private void run(String command) {
         awakeUntil = 0;
+        if (extraCommand(command)) return;
         if (command.equals("question") || command.equals("i have a question")) {
             askQuestion();
         } else if (command.equals("send a message") || command.equals("send message")) {
@@ -493,6 +498,199 @@ public class JarvisService extends Service implements RecognitionListener {
         } catch (Exception e) {
             say("Microphone failed");
         }
+    }
+
+    // Reminders, notes, calculator, weather and chat.
+    private boolean extraCommand(String command) {
+        if (command.equals("remind me") || command.equals("set a reminder")) {
+            listenFor("What should I remind you about?", this::reminderTime);
+        } else if (command.equals("take a note")) {
+            listenFor("What should I write down?", this::addNote);
+        } else if (command.equals("read my notes")) {
+            String notes = prefs().getString("notes", "");
+            say(notes.isEmpty() ? "You have no notes" : "Your notes are. " + notes);
+        } else if (command.equals("delete my notes")) {
+            listenFor("Say yes to delete all your notes", answer -> {
+                if (answer.toLowerCase(Locale.ROOT).startsWith("yes")) {
+                    prefs().edit().remove("notes").apply();
+                    reply("Notes deleted");
+                } else {
+                    reply("Okay, I kept them");
+                }
+            });
+        } else if (command.equals("calculate")) {
+            listenFor("What should I calculate?", this::calculate);
+        } else if (command.equals("weather") || command.equals("what is the weather")) {
+            String city = prefs().getString("city", "");
+            if (city.isEmpty()) listenFor("Which city are you in?", this::weather);
+            else weather(city);
+        } else if (command.equals("change city")) {
+            listenFor("Which city are you in?", this::weather);
+        } else if (command.equals("let us chat") || command.equals("start chat")) {
+            if (apiKey().isEmpty()) {
+                sad("Please save your A P I key in the app first");
+            } else {
+                history = "";
+                listenFor("Sure, let us chat. Say bye to stop.", this::chat);
+            }
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences("jarvis", MODE_PRIVATE);
+    }
+
+    // The clock app runs the timer, so it rings even if Jarvis is stopped.
+    private void reminderTime(String what) {
+        ask("In how many minutes?", time -> {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+")
+                    .matcher(digits(time));
+            int minutes = m.find() && m.group().length() < 5
+                    ? Integer.parseInt(m.group()) : 0;
+            if (time.toLowerCase(Locale.ROOT).contains("hour")) minutes *= 60;
+            if (minutes < 1 || minutes > 1440) {
+                reply("Sorry, I did not get the time. Please try again.");
+                return;
+            }
+            show(new Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, what)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+            reply("Okay, I will remind you to " + what + " in " + minutes + " minutes");
+        });
+    }
+
+    private void addNote(String note) {
+        String notes = prefs().getString("notes", "");
+        prefs().edit().putString("notes", notes + note + ". ").apply();
+        reply("Noted");
+    }
+
+    // Speech recognition sometimes writes small numbers as words.
+    private String digits(String text) {
+        String result = text.toLowerCase(Locale.ROOT).replace(",", "");
+        String[] names = {"one", "two", "three", "four", "five",
+                "six", "seven", "eight", "nine", "ten"};
+        for (int i = 0; i < names.length; i++) {
+            result = result.replaceAll("\\b" + names[i] + "\\b", String.valueOf(i + 1));
+        }
+        return result;
+    }
+
+    private void calculate(String sum) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(\\d+(?:\\.\\d+)?)\\s*"
+                + "(plus|\\+|minus|-|multiplied by|times|into|x|\\*|\u00d7|divided by|by|/|\u00f7)"
+                + "\\s*(\\d+(?:\\.\\d+)?)").matcher(digits(sum));
+        if (!m.find()) {
+            reply("Sorry, say it like twenty five times four");
+            return;
+        }
+        double a = Double.parseDouble(m.group(1));
+        double b = Double.parseDouble(m.group(3));
+        String op = m.group(2);
+        double result;
+        if (op.equals("plus") || op.equals("+")) {
+            result = a + b;
+        } else if (op.equals("minus") || op.equals("-")) {
+            result = a - b;
+        } else if (op.equals("divided by") || op.equals("by")
+                || op.equals("/") || op.equals("\u00f7")) {
+            if (b == 0) {
+                reply("I cannot divide by zero");
+                return;
+            }
+            result = a / b;
+        } else {
+            result = a * b;
+        }
+        reply("The answer is " + new java.text.DecimalFormat("0.####",
+                java.text.DecimalFormatSymbols.getInstance(Locale.US)).format(result));
+    }
+
+    // Weather data from open-meteo.com, which needs no key.
+    private void weather(String city) {
+        new Thread(() -> {
+            String result;
+            try {
+                org.json.JSONArray places = new JSONObject(download(
+                        "https://geocoding-api.open-meteo.com/v1/search?count=1&name="
+                        + java.net.URLEncoder.encode(city, "UTF-8")))
+                        .optJSONArray("results");
+                if (places == null) {
+                    result = "I could not find " + city + ". Say change city to try again.";
+                } else {
+                    JSONObject place = places.getJSONObject(0);
+                    JSONObject data = new JSONObject(download(
+                            "https://api.open-meteo.com/v1/forecast?latitude="
+                            + place.getDouble("latitude") + "&longitude="
+                            + place.getDouble("longitude")
+                            + "&current=temperature_2m&daily=temperature_2m_max,"
+                            + "temperature_2m_min,precipitation_probability_max"
+                            + "&timezone=auto&forecast_days=1"));
+                    JSONObject day = data.getJSONObject("daily");
+                    result = "In " + place.getString("name") + " it is "
+                            + Math.round(data.getJSONObject("current")
+                                    .getDouble("temperature_2m"))
+                            + " degrees. High " + Math.round(day
+                                    .getJSONArray("temperature_2m_max").getDouble(0))
+                            + ", low " + Math.round(day
+                                    .getJSONArray("temperature_2m_min").getDouble(0))
+                            + ", rain chance " + day
+                                    .getJSONArray("precipitation_probability_max").optInt(0)
+                            + " percent.";
+                    prefs().edit().putString("city", city).apply();
+                }
+            } catch (Exception e) {
+                result = "I could not get the weather. Please check the internet.";
+            }
+            String text = result;
+            handler.post(() -> {
+                if (stopped) return;
+                // Restart listening only if it was stopped to ask for the city.
+                if (speech == null && asker == null) reply(text);
+                else say(text);
+            });
+        }).start();
+    }
+
+    private String download(String address) throws Exception {
+        java.net.HttpURLConnection web = (java.net.HttpURLConnection)
+                new java.net.URL(address).openConnection();
+        web.setConnectTimeout(15000);
+        web.setReadTimeout(15000);
+        try (java.io.InputStream in = web.getInputStream();
+                Scanner scanner = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+            return scanner.next();
+        }
+    }
+
+    // Keeps listening after each answer until you say bye.
+    private void chat(String said) {
+        String lower = said.toLowerCase(Locale.ROOT).trim();
+        if (lower.equals("bye") || lower.equals("goodbye")
+                || lower.equals("stop") || lower.equals("bye jarvis")) {
+            reply("Okay, bye for now");
+            return;
+        }
+        String key = apiKey();
+        String question = history.isEmpty() ? said
+                : "Earlier conversation: " + history + " Now: " + said;
+        new Thread(() -> {
+            String result = askGemini(key, question);
+            handler.post(() -> {
+                if (stopped) return;
+                history += " User: " + said + " Jarvis: " + result;
+                if (history.length() > 2000) {
+                    history = history.substring(history.length() - 2000);
+                }
+                say(result);
+                afterSpeaking(() -> listenForSpeech(this::chat));
+            });
+        }).start();
     }
 
     private void changeVolume(int direction) {

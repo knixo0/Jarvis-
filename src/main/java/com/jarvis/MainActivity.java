@@ -86,6 +86,12 @@ public class MainActivity extends Activity {
                 + "Question\n"
                 + "Play a song\n"
                 + "Send a message\n"
+                + "Remind me\n"
+                + "Take a note\n"
+                + "Read my notes\n"
+                + "Calculate\n"
+                + "What is the weather\n"
+                + "Let us chat\n"
                 + "Search YouTube\n"
                 + "Stop listening", 16, Color.WHITE);
         help.setBackground(rounded(CARD));
