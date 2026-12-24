@@ -92,7 +92,8 @@ public class JarvisService extends Service implements RecognitionListener {
                 "i am happy", "i am sad", "i am tired", "i am bored",
                 "you are awesome", "you are stupid", "well done", "i did it",
                 "question", "i have a question",
-                "play a song", "search you tube", "search youtube"};
+                "play a song", "search you tube", "search youtube",
+                "send a message", "send message"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -127,6 +128,8 @@ public class JarvisService extends Service implements RecognitionListener {
         awakeUntil = 0;
         if (command.equals("question") || command.equals("i have a question")) {
             askQuestion();
+        } else if (command.equals("send a message") || command.equals("send message")) {
+            listenFor("What should the message say?", this::sendWhatsApp);
         } else if (command.equals("play a song")) {
             listenFor("Which song or singer?", this::playOnSpotify);
         } else if (command.equals("search you tube") || command.equals("search youtube")) {
@@ -302,6 +305,15 @@ public class JarvisService extends Service implements RecognitionListener {
             asker.destroy();
             asker = null;
         }
+    }
+
+    // WhatsApp asks who to send it to, so nothing is sent without your tap.
+    private void sendWhatsApp(String message) {
+        Intent send = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .setPackage("com.whatsapp")
+                .putExtra(Intent.EXTRA_TEXT, message);
+        launch(send, "Choose who to send it to");
     }
 
     private void playOnSpotify(String wanted) {
