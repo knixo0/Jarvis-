@@ -1,3 +1,4 @@
+
 package com.jarvis;
 
 import android.app.*;
@@ -61,6 +62,8 @@ public class JarvisService extends Service implements RecognitionListener {
         } catch (Exception e) {
             return;
         }
+        if (!text.isEmpty()) android.widget.Toast.makeText(this, "Heard: " + text,
+                android.widget.Toast.LENGTH_LONG).show();
         int i = text.indexOf("jarvis");
         if (i >= 0) {
             String rest = text.substring(i + 6).trim();
