@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
                 + "Set timer for five minutes\n"
                 + "Play music\n"
                 + "Question\n"
+                + "Play a song\n"
                 + "Send a message\n"
                 + "Remind me\n"
                 + "Take a note\n"
