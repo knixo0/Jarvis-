@@ -91,7 +91,8 @@ public class JarvisService extends Service implements RecognitionListener {
                 "good morning", "good night", "motivate me",
                 "i am happy", "i am sad", "i am tired", "i am bored",
                 "you are awesome", "you are stupid", "well done", "i did it",
-                "question", "i have a question"};
+                "question", "i have a question",
+                "play a song", "search you tube", "search youtube"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -126,6 +127,10 @@ public class JarvisService extends Service implements RecognitionListener {
         awakeUntil = 0;
         if (command.equals("question") || command.equals("i have a question")) {
             askQuestion();
+        } else if (command.equals("play a song")) {
+            listenFor("Which song or singer?", this::playOnSpotify);
+        } else if (command.equals("search you tube") || command.equals("search youtube")) {
+            listenFor("What should I search on YouTube?", this::searchYouTube);
         } else if (command.startsWith("open ")) {
             openApp(command.substring(5)
                     .replace("insta gram", "instagram")
@@ -236,6 +241,11 @@ public class JarvisService extends Service implements RecognitionListener {
             sad("Please save your A P I key in the app first");
             return;
         }
+        listenFor("What is your question?", this::answer);
+    }
+
+    // Asks something, then hands whatever was said to the given action.
+    private void listenFor(String prompt, java.util.function.Consumer<String> action) {
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
             sad("This tablet has no speech recognition service");
             return;
@@ -246,12 +256,12 @@ public class JarvisService extends Service implements RecognitionListener {
             speech.stop();
             speech.shutdown();
             speech = null;
-            happy("What is your question?");
-            afterSpeaking(this::listenForQuestion);
+            happy(prompt);
+            afterSpeaking(() -> listenForSpeech(action));
         });
     }
 
-    private void listenForQuestion() {
+    private void listenForSpeech(java.util.function.Consumer<String> action) {
         asker = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
         asker.setRecognitionListener(new android.speech.RecognitionListener() {
             @Override
@@ -262,14 +272,14 @@ public class JarvisService extends Service implements RecognitionListener {
                 if (heard == null || heard.isEmpty()) {
                     reply("Sorry, I did not catch that");
                 } else {
-                    answer(heard.get(0));
+                    action.accept(heard.get(0));
                 }
             }
 
             @Override
             public void onError(int error) {
                 closeAsker();
-                reply("Sorry, I could not hear your question. Error " + error);
+                reply("Sorry, I could not hear you. Error " + error);
             }
 
             @Override public void onReadyForSpeech(Bundle b) {}
@@ -292,6 +302,30 @@ public class JarvisService extends Service implements RecognitionListener {
             asker.destroy();
             asker = null;
         }
+    }
+
+    private void playOnSpotify(String wanted) {
+        Intent play = new Intent(
+                android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                .setPackage("com.spotify.music")
+                .putExtra(android.app.SearchManager.QUERY, wanted);
+        launch(play, "Playing " + wanted + " on Spotify");
+    }
+
+    private void searchYouTube(String wanted) {
+        Intent search = new Intent(Intent.ACTION_SEARCH)
+                .setPackage("com.google.android.youtube")
+                .putExtra(android.app.SearchManager.QUERY, wanted);
+        launch(search, "Searching YouTube for " + wanted);
+    }
+
+    // Speaks first, so the app's sound does not talk over Jarvis.
+    private void launch(Intent intent, String message) {
+        happy(message);
+        afterSpeaking(() -> {
+            show(intent);
+            resume();
+        });
     }
 
     private void answer(String question) {

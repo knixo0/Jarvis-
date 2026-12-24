@@ -84,6 +84,8 @@ public class MainActivity extends Activity {
                 + "Set timer for five minutes\n"
                 + "Play music\n"
                 + "Question\n"
+                + "Play a song\n"
+                + "Search YouTube\n"
                 + "Stop listening", 16, Color.WHITE);
         help.setBackground(rounded(CARD));
         help.setPadding(dp(20), dp(20), dp(20), dp(20));
