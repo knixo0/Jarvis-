@@ -101,7 +101,7 @@ public class JarvisService extends Service implements RecognitionListener {
                 "i am happy", "i am sad", "i am tired", "i am bored",
                 "you are awesome", "you are stupid", "well done", "i did it",
                 "question", "i have a question",
-                "play a song", "search you tube", "search youtube",
+                "search you tube", "search youtube",
                 "send a message", "send message",
                 "remind me", "set a reminder", "take a note", "read my notes",
                 "delete my notes", "calculate", "weather", "what is the weather",
@@ -143,8 +143,6 @@ public class JarvisService extends Service implements RecognitionListener {
             askQuestion();
         } else if (command.equals("send a message") || command.equals("send message")) {
             listenFor("Who is it for?", this::findContact);
-        } else if (command.equals("play a song")) {
-            listenFor("Which song or singer?", this::playOnSpotify);
         } else if (command.equals("search you tube") || command.equals("search youtube")) {
             listenFor("What should I search on YouTube?", this::searchYouTube);
         } else if (command.startsWith("open ")) {
@@ -384,22 +382,6 @@ public class JarvisService extends Service implements RecognitionListener {
         send.setPackage("com.whatsapp");
         launch(send, person == null ? "Choose who to send it to"
                 : "Check the message for " + person + " and tap send");
-    }
-
-    private void playOnSpotify(String wanted) {
-        Intent play = new Intent(
-                android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-                .setPackage("com.spotify.music")
-                .putExtra(android.app.SearchManager.QUERY, wanted);
-        launch(play, "Playing " + wanted + " on Spotify");
-        // Spotify may only open the search, so press play after it loads.
-        handler.postDelayed(() -> {
-            android.media.AudioManager audio =
-                    getSystemService(android.media.AudioManager.class);
-            if (!stopped && !audio.isMusicActive()) {
-                mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
-            }
-        }, 7000);
     }
 
     private void searchYouTube(String wanted) {
