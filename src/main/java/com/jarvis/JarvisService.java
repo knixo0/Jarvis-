@@ -129,7 +129,7 @@ public class JarvisService extends Service implements RecognitionListener {
         if (command.equals("question") || command.equals("i have a question")) {
             askQuestion();
         } else if (command.equals("send a message") || command.equals("send message")) {
-            listenFor("What should the message say?", this::sendWhatsApp);
+            listenFor("Who is it for?", this::findContact);
         } else if (command.equals("play a song")) {
             listenFor("Which song or singer?", this::playOnSpotify);
         } else if (command.equals("search you tube") || command.equals("search youtube")) {
@@ -259,9 +259,13 @@ public class JarvisService extends Service implements RecognitionListener {
             speech.stop();
             speech.shutdown();
             speech = null;
-            happy(prompt);
-            afterSpeaking(() -> listenForSpeech(action));
+            ask(prompt, action);
         });
+    }
+
+    private void ask(String prompt, java.util.function.Consumer<String> action) {
+        happy(prompt);
+        afterSpeaking(() -> listenForSpeech(action));
     }
 
     private void listenForSpeech(java.util.function.Consumer<String> action) {
@@ -307,13 +311,66 @@ public class JarvisService extends Service implements RecognitionListener {
         }
     }
 
-    // WhatsApp asks who to send it to, so nothing is sent without your tap.
-    private void sendWhatsApp(String message) {
-        Intent send = new Intent(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .setPackage("com.whatsapp")
-                .putExtra(Intent.EXTRA_TEXT, message);
-        launch(send, "Choose who to send it to");
+    private void findContact(String name) {
+        String found = null;
+        String number = null;
+        boolean unclear = false;
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS)
+                == PackageManager.PERMISSION_GRANTED) {
+            android.net.Uri search = android.net.Uri.withAppendedPath(
+                    android.provider.ContactsContract.CommonDataKinds.Phone
+                            .CONTENT_FILTER_URI, android.net.Uri.encode(name));
+            String[] columns = {
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER};
+            try (android.database.Cursor c = getContentResolver()
+                    .query(search, columns, null, null, null)) {
+                while (c != null && c.moveToNext()) {
+                    String person = c.getString(0);
+                    String phone = c.getString(2) != null ? c.getString(2) : c.getString(1);
+                    if (person == null || phone == null) continue;
+                    if (person.equalsIgnoreCase(name)) {
+                        found = person;
+                        number = phone;
+                        unclear = false;
+                        break;
+                    }
+                    if (found == null) {
+                        found = person;
+                        number = phone;
+                    } else if (!found.equals(person)) {
+                        unclear = true;
+                    }
+                }
+            }
+        }
+        // If unsure who is meant, let the person choose inside WhatsApp.
+        String target = unclear ? null : number;
+        String person = target == null ? null : found;
+        String prompt = person == null
+                ? "I am not sure who that is. Say your message, then pick the person."
+                : "What should I tell " + person + "?";
+        ask(prompt, message -> sendWhatsApp(target, person, message));
+    }
+
+    // WhatsApp opens with the text ready, so nothing is sent without your tap.
+    private void sendWhatsApp(String number, String person, String message) {
+        Intent send;
+        if (number == null) {
+            send = new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, message);
+        } else {
+            String digits = number.replaceAll("[^0-9]", "").replaceFirst("^0+", "");
+            if (digits.length() == 10) digits = "91" + digits;
+            send = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                    "https://api.whatsapp.com/send?phone=" + digits
+                    + "&text=" + android.net.Uri.encode(message)));
+        }
+        send.setPackage("com.whatsapp");
+        launch(send, person == null ? "Choose who to send it to"
+                : "Check the message for " + person + " and tap send");
     }
 
     private void playOnSpotify(String wanted) {

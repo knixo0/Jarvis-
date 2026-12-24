@@ -102,6 +102,7 @@ public class MainActivity extends Activity {
 
         requestPermissions(new String[]{
                 Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.READ_CONTACTS,
                 "android.permission.POST_NOTIFICATIONS"}, 1);
     }
 
