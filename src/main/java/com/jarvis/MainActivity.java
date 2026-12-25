@@ -108,6 +108,11 @@ public class MainActivity extends Activity {
                 + "Search YouTube\n"
                 + "Torch on / Torch off\n"
                 + "Make a call\n"
+                + "Search Google\n"
+                + "Directions\n"
+                + "Open camera\n"
+                + "Storage\n"
+                + "Repeat that\n"
                 + "Stop listening\n\n"
                 + "Or tap the rings to talk", 16, Color.WHITE);
         help.setBackground(rounded(CARD));

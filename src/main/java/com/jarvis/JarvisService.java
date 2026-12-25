@@ -134,7 +134,9 @@ public class JarvisService extends Service implements RecognitionListener {
                 "delete my notes", "calculate", "weather", "what is the weather",
                 "change city", "let us chat", "start chat",
                 "torch on", "torch off", "flashlight on", "flashlight off",
-                "make a call", "call someone"};
+                "make a call", "call someone", "search google", "search goo gle",
+                "directions", "open camera", "take a photo",
+                "storage", "repeat that"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -170,6 +172,37 @@ public class JarvisService extends Service implements RecognitionListener {
     private void run(String command) {
         awakeUntil = 0;
         if (extraCommand(command)) return;
+        if (command.equals("search google") || command.equals("search goo gle")) {
+            listenFor("What should I search?", wanted -> launch(
+                    new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                            "https://www.google.com/search?q="
+                            + android.net.Uri.encode(wanted))),
+                    "Searching for " + wanted));
+            return;
+        }
+        if (command.equals("directions")) {
+            listenFor("Where do you want to go?", place -> launch(
+                    new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                            "https://www.google.com/maps/dir/?api=1&destination="
+                            + android.net.Uri.encode(place))),
+                    "Showing the way to " + place));
+            return;
+        }
+        if (command.equals("open camera") || command.equals("take a photo")) {
+            happy("Opening the camera");
+            show(new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+            return;
+        }
+        if (command.equals("storage")) {
+            StatFs disk = new StatFs(Environment.getDataDirectory().getPath());
+            say(disk.getAvailableBytes() / 1000000000L + " gigabytes free out of "
+                    + disk.getTotalBytes() / 1000000000L);
+            return;
+        }
+        if (command.equals("repeat that")) {
+            say(saidText.isEmpty() ? "I have not said anything yet" : saidText);
+            return;
+        }
         if (command.equals("torch on") || command.equals("flashlight on")) {
             torch(true);
             return;
