@@ -136,7 +136,7 @@ public class JarvisService extends Service implements RecognitionListener {
                 "torch on", "torch off", "flashlight on", "flashlight off",
                 "make a call", "call someone", "search google", "search goo gle",
                 "directions", "open camera", "take a photo",
-                "storage", "repeat that"};
+                "storage", "repeat that", "speak hindi", "speak english"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -172,6 +172,16 @@ public class JarvisService extends Service implements RecognitionListener {
     private void run(String command) {
         awakeUntil = 0;
         if (extraCommand(command)) return;
+        if (command.equals("speak hindi")) {
+            prefs().edit().putBoolean("hindi", true).apply();
+            happy("ठीक है, अब मैं हिंदी में जवाब दूँगा");
+            return;
+        }
+        if (command.equals("speak english")) {
+            prefs().edit().putBoolean("hindi", false).apply();
+            happy("Okay, I will reply in English");
+            return;
+        }
         if (command.equals("search google") || command.equals("search goo gle")) {
             listenFor("What should I search?", wanted -> launch(
                     new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
@@ -506,6 +516,9 @@ public class JarvisService extends Service implements RecognitionListener {
 
     private String askGemini(String key, String question) {
         try {
+            if (prefs().getBoolean("hindi", false)) {
+                question += " Reply in Hindi, written in Devanagari script.";
+            }
             JSONObject part = new JSONObject().put("text",
                     "Answer in at most three short spoken sentences, "
                     + "without symbols or lists. Question: " + question);
@@ -992,7 +1005,14 @@ public class JarvisService extends Service implements RecognitionListener {
     };
 
     private void speak(String text, float pitch, float rate) {
+        if (prefs().getBoolean("hindi", false)) text = Hindi.of(text);
         saidText = text;
+        boolean devanagari = text.matches("(?s).*[\\u0900-\\u097F].*");
+        int voice = tts.setLanguage(new Locale(devanagari ? "hi" : "en", "IN"));
+        if (devanagari && voice < TextToSpeech.LANG_AVAILABLE) {
+            android.widget.Toast.makeText(this, "Install the Hindi voice in "
+                    + "Settings, Text-to-speech", android.widget.Toast.LENGTH_LONG).show();
+        }
         // Do not listen while talking, or Jarvis hears its own voice.
         if (speech != null) {
             speech.setPause(true);

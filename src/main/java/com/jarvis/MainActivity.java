@@ -113,6 +113,7 @@ public class MainActivity extends Activity {
                 + "Open camera\n"
                 + "Storage\n"
                 + "Repeat that\n"
+                + "Speak Hindi / Speak English\n"
                 + "Stop listening\n\n"
                 + "Or tap the rings to talk", 16, Color.WHITE);
         help.setBackground(rounded(CARD));
