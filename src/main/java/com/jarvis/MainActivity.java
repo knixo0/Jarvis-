@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
     private static final int CYAN = Color.parseColor("#29B6FF");
 
     private TextView status;
+    private TextView live;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -32,7 +33,13 @@ public class MainActivity extends Activity {
         page.setGravity(Gravity.CENTER_HORIZONTAL);
         page.setPadding(dp(24), dp(40), dp(24), dp(24));
 
-        page.addView(new HudView(this), new LinearLayout.LayoutParams(
+        HudView hud = new HudView(this);
+        hud.setOnClickListener(v -> {
+            if (!JarvisService.wake()) {
+                Toast.makeText(this, "Start Jarvis first", Toast.LENGTH_SHORT).show();
+            }
+        });
+        page.addView(hud, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(300)));
 
         TextView title = text("JARVIS", 36, CYAN);
@@ -45,6 +52,11 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(8), 0, dp(24));
         page.addView(status);
 
+        TextView talk = text("", 16, Color.WHITE);
+        talk.setPadding(0, 0, 0, dp(16));
+        page.addView(talk, wide());
+        live = talk;
+
         Button start = button("START JARVIS", CYAN, NAVY);
         start.setOnClickListener(v -> start());
         page.addView(start, wide());
@@ -54,6 +66,7 @@ public class MainActivity extends Activity {
             stopService(new Intent(this, JarvisService.class));
             status.setText("Jarvis is off");
             status.removeCallbacks(showState);
+            live.setText("");
         });
         page.addView(stop, wide());
 
@@ -93,7 +106,10 @@ public class MainActivity extends Activity {
                 + "What is the weather\n"
                 + "Let us chat\n"
                 + "Search YouTube\n"
-                + "Stop listening", 16, Color.WHITE);
+                + "Torch on / Torch off\n"
+                + "Make a call\n"
+                + "Stop listening\n\n"
+                + "Or tap the rings to talk", 16, Color.WHITE);
         help.setBackground(rounded(CARD));
         help.setPadding(dp(20), dp(20), dp(20), dp(20));
         page.addView(help, wide());
@@ -119,6 +135,10 @@ public class MainActivity extends Activity {
             String[] names = {"Jarvis is off", "Starting...", "Say \"Hey Jarvis\"",
                     "Listening...", "Thinking...", "Speaking..."};
             status.setText(names[JarvisService.mode()]);
+            String heard = JarvisService.heardText;
+            String said = JarvisService.saidText;
+            live.setText((heard.isEmpty() ? "" : "YOU: " + heard + "\n")
+                    + (said.isEmpty() ? "" : "JARVIS: " + said));
             status.postDelayed(this, 250);
         }
     };

@@ -16,6 +16,16 @@ public class JarvisService extends Service implements RecognitionListener {
     static final int OFF = 0, STARTING = 1, READY = 2, LISTENING = 3,
             THINKING = 4, SPEAKING = 5;
     static long heardAt = -1000;
+    static String heardText = "", saidText = "";
+
+    // Same as saying "Hey Jarvis", for tapping the rings.
+    static boolean wake() {
+        JarvisService s = live;
+        if (s == null || s.speech == null) return false;
+        s.awakeUntil = SystemClock.elapsedRealtime() + 8000;
+        s.happy("Yes?");
+        return true;
+    }
     private static JarvisService live;
     private boolean thinking = false;
 
@@ -94,7 +104,7 @@ public class JarvisService extends Service implements RecognitionListener {
                 + "zero one two three four five six seven eight nine ten eleven twelve "
                 + "thirteen fourteen fifteen sixteen seventeen eighteen nineteen "
                 + "twenty thirty forty fifty "
-                + "volume up down what is the time battery";
+                + "volume up down what is the time battery torch flashlight on off call";
         for (String w : basic.split(" ")) words.put(w);
         PackageManager pm = getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN)
@@ -122,7 +132,9 @@ public class JarvisService extends Service implements RecognitionListener {
                 "send a message", "send message",
                 "remind me", "set a reminder", "take a note", "read my notes",
                 "delete my notes", "calculate", "weather", "what is the weather",
-                "change city", "let us chat", "start chat"};
+                "change city", "let us chat", "start chat",
+                "torch on", "torch off", "flashlight on", "flashlight off",
+                "make a call", "call someone"};
         for (String phrase : phrases) words.put(phrase);
         words.put("[unk]");
         return words.toString();
@@ -139,6 +151,8 @@ public class JarvisService extends Service implements RecognitionListener {
         }
         if (!text.isEmpty()) android.widget.Toast.makeText(this, "Heard: " + text,
                 android.widget.Toast.LENGTH_LONG).show();
+        if (text.contains("jarvis") || (!text.isEmpty()
+                && SystemClock.elapsedRealtime() < awakeUntil)) heardText = text;
         int i = text.indexOf("jarvis");
         if (i >= 0) {
             String rest = text.substring(i + 6).trim();
@@ -156,6 +170,19 @@ public class JarvisService extends Service implements RecognitionListener {
     private void run(String command) {
         awakeUntil = 0;
         if (extraCommand(command)) return;
+        if (command.equals("torch on") || command.equals("flashlight on")) {
+            torch(true);
+            return;
+        }
+        if (command.equals("torch off") || command.equals("flashlight off")) {
+            torch(false);
+            return;
+        }
+        if (command.equals("call") || command.equals("make a call")
+                || command.equals("call someone")) {
+            listenFor("Who should I call?", this::call);
+            return;
+        }
         if (command.equals("question") || command.equals("i have a question")) {
             askQuestion();
         } else if (command.equals("send a message") || command.equals("send message")) {
@@ -309,6 +336,7 @@ public class JarvisService extends Service implements RecognitionListener {
                 if (heard == null || heard.isEmpty()) {
                     reply("Sorry, I did not catch that");
                 } else {
+                    heardText = heard.get(0);
                     action.accept(heard.get(0));
                 }
             }
@@ -716,6 +744,58 @@ public class JarvisService extends Service implements RecognitionListener {
         }).start();
     }
 
+    private void torch(boolean on) {
+        android.hardware.camera2.CameraManager cameras =
+                getSystemService(android.hardware.camera2.CameraManager.class);
+        try {
+            for (String id : cameras.getCameraIdList()) {
+                Boolean flash = cameras.getCameraCharacteristics(id).get(
+                        android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (Boolean.TRUE.equals(flash)) {
+                    cameras.setTorchMode(id, on);
+                    say(on ? "Torch on" : "Torch off");
+                    return;
+                }
+            }
+            sad("This device has no torch");
+        } catch (Exception e) {
+            sad("I could not use the torch");
+        }
+    }
+
+    // Opens the dialer with the number filled in; you tap the call button.
+    private void call(String name) {
+        String number = null;
+        String person = name;
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS)
+                == PackageManager.PERMISSION_GRANTED) {
+            android.net.Uri search = android.net.Uri.withAppendedPath(
+                    android.provider.ContactsContract.CommonDataKinds.Phone
+                            .CONTENT_FILTER_URI, android.net.Uri.encode(name));
+            String[] columns = {
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER};
+            try (android.database.Cursor c = getContentResolver()
+                    .query(search, columns, null, null, null)) {
+                while (c != null && c.moveToNext()) {
+                    boolean exact = name.equalsIgnoreCase(c.getString(0));
+                    if (number == null || exact) {
+                        person = c.getString(0);
+                        number = c.getString(1);
+                    }
+                    if (exact) break;
+                }
+            }
+        }
+        if (number == null) {
+            reply("I could not find " + name + " in your contacts");
+            return;
+        }
+        launch(new Intent(Intent.ACTION_DIAL,
+                android.net.Uri.fromParts("tel", number, null)),
+                "Tap the call button to call " + person);
+    }
+
     private void changeVolume(int direction) {
         getSystemService(android.media.AudioManager.class).adjustStreamVolume(
                 android.media.AudioManager.STREAM_MUSIC, direction,
@@ -879,6 +959,7 @@ public class JarvisService extends Service implements RecognitionListener {
     };
 
     private void speak(String text, float pitch, float rate) {
+        saidText = text;
         // Do not listen while talking, or Jarvis hears its own voice.
         if (speech != null) {
             speech.setPause(true);
@@ -913,6 +994,8 @@ public class JarvisService extends Service implements RecognitionListener {
     public void onDestroy() {
         stopped = true;
         live = null;
+        heardText = "";
+        saidText = "";
         closeAsker();
         if (speech != null) {
             speech.stop();

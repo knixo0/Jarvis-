@@ -2,8 +2,12 @@ package com.jarvis;
 
 import android.content.Context;
 import android.graphics.*;
+import android.os.BatteryManager;
 import android.os.SystemClock;
 import android.view.View;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 // Glowing rings that spin, change colour and pulse with what Jarvis is doing.
 public class HudView extends View {
@@ -48,7 +52,7 @@ public class HudView extends View {
 
         float x = getWidth() / 2f;
         float y = getHeight() / 2f;
-        float r = Math.min(x, y) * 0.92f;
+        float r = Math.min(x, y) * 0.84f;
         float beat = 1 + power * 0.12f * (float) Math.abs(Math.sin(now / 110.0));
 
         // Soft glow and solid core.
@@ -80,6 +84,21 @@ public class HudView extends View {
             canvas.drawLine(x + inner * (float) Math.cos(a), y + inner * (float) Math.sin(a),
                     x + outer * (float) Math.cos(a), y + outer * (float) Math.sin(a), paint);
         }
+        // Clock, date and battery in the corners.
+        float unit = getResources().getDisplayMetrics().density;
+        Date date = new Date();
+        int level = getContext().getSystemService(BatteryManager.class)
+                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(color);
+        paint.setTextSize(16 * unit);
+        paint.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText(new SimpleDateFormat("h:mm a", Locale.US).format(date),
+                0, 18 * unit, paint);
+        canvas.drawText(new SimpleDateFormat("EEE, d MMM", Locale.US).format(date),
+                0, getHeight() - 4 * unit, paint);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText("PWR " + level + "%", getWidth(), 18 * unit, paint);
         postInvalidateDelayed(33);
     }
 
